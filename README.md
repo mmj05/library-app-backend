@@ -218,7 +218,7 @@ src/
 
 ## 🔗 Related Projects
 
-- **Frontend**: [Library App Frontend](../library-app-frontend) - React TypeScript frontend
+- **Frontend**: [Library App Frontend](https://github.com/mmj05/library-app-frontend) - React TypeScript frontend
 
 ---
 
