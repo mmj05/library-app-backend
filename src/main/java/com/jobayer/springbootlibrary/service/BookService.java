@@ -8,210 +8,170 @@ import com.jobayer.springbootlibrary.entity.Book;
 import com.jobayer.springbootlibrary.entity.Checkout;
 import com.jobayer.springbootlibrary.entity.History;
 import com.jobayer.springbootlibrary.entity.Payment;
+import com.jobayer.springbootlibrary.exception.BusinessRuleException;
+import com.jobayer.springbootlibrary.exception.NotFoundException;
 import com.jobayer.springbootlibrary.responsemodels.ShelfCurrentLoansResponse;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.sql.Time;
-import java.text.SimpleDateFormat;
+import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
-import java.util.Optional;
-import java.util.concurrent.TimeUnit;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional
 public class BookService {
 
-    private BookRepository bookRepository;
+    public static final int MAX_ACTIVE_LOANS = 5;
+    public static final int LOAN_DAYS = 7;
+    public static final BigDecimal DAILY_LATE_FEE = new BigDecimal("1.00");
 
-    private CheckoutRepository checkoutRepository;
+    private final BookRepository bookRepository;
+    private final CheckoutRepository checkoutRepository;
+    private final HistoryRepository historyRepository;
+    private final PaymentRepository paymentRepository;
+    private final Clock clock;
 
-    private HistoryRepository historyRepository;
-
-    private PaymentRepository paymentRepository;
-
-    public BookService(BookRepository bookRepository, CheckoutRepository checkoutRepository, HistoryRepository historyRepository, PaymentRepository paymentRepository) {
+    public BookService(BookRepository bookRepository,
+                       CheckoutRepository checkoutRepository,
+                       HistoryRepository historyRepository,
+                       PaymentRepository paymentRepository,
+                       Clock clock) {
         this.bookRepository = bookRepository;
-        this.checkoutRepository= checkoutRepository;
+        this.checkoutRepository = checkoutRepository;
         this.historyRepository = historyRepository;
         this.paymentRepository = paymentRepository;
+        this.clock = clock;
     }
 
-    public Book checkoutBook(String userEmail, Long bookId) throws Exception {
+    public Book checkoutBook(String userEmail, Long bookId) {
+        Book book = findBook(bookId);
 
-        Optional<Book> book = bookRepository.findById(bookId);
-
-        Checkout validateCheckout = checkoutRepository.findByUserEmailAndBookId(userEmail, bookId);
-
-        if (!book.isPresent() || validateCheckout != null || book.get().getCopiesAvailable() <= 0) {
-            throw new Exception("Book doesn't exist or already checked out by user");
+        if (checkoutRepository.findByUserEmailAndBookId(userEmail, bookId) != null) {
+            throw new BusinessRuleException("Already checked out", "You already have this book checked out.");
+        }
+        if (book.getCopiesAvailable() <= 0) {
+            throw new BusinessRuleException("Book unavailable", "No copies of this book are available right now.");
         }
 
-        List<Checkout> currentBooksCheckedOut = checkoutRepository.findBooksByUserEmail(userEmail);
-
-        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
-
-        boolean bookNeedsReturned = false;
-
-        for (Checkout checkout: currentBooksCheckedOut) {
-            Date d1 = sdf.parse(checkout.getReturnDate());
-            Date d2 = sdf.parse(LocalDate.now().toString());
-
-            TimeUnit time = TimeUnit.DAYS;
-
-            double differenceInTime = time.convert(d1.getTime() - d2.getTime(), TimeUnit.MILLISECONDS);
-
-            if (differenceInTime < 0) {
-                bookNeedsReturned = true;
-                break;
-            }
-
+        List<Checkout> currentLoans = checkoutRepository.findBooksByUserEmail(userEmail);
+        if (currentLoans.size() >= MAX_ACTIVE_LOANS) {
+            throw new BusinessRuleException("Loan limit reached",
+                    "You can have at most " + MAX_ACTIVE_LOANS + " books checked out at a time.");
         }
 
-        Payment userPayment = paymentRepository.findByUserEmail(userEmail);
-
-        if ((userPayment != null && userPayment.getAmount() > 0) || (userPayment !=null && bookNeedsReturned)) {
-            throw new Exception("Outstanding fees");
+        LocalDate today = LocalDate.now(clock);
+        boolean hasOverdueLoan = currentLoans.stream().anyMatch(c -> c.getReturnDate().isBefore(today));
+        Payment payment = paymentRepository.findByUserEmail(userEmail);
+        boolean owesFees = payment != null && payment.getAmount().signum() > 0;
+        if (hasOverdueLoan || owesFees) {
+            throw new BusinessRuleException("Outstanding fees",
+                    "You have outstanding fees or overdue books. Please pay your fees and return overdue books before checking out new books.");
         }
 
-        if (userPayment == null) {
-            Payment payment = new Payment();
-            payment.setAmount(00.00);
-            payment.setUserEmail(userEmail);
-            paymentRepository.save(payment);
+        if (payment == null) {
+            Payment newAccount = new Payment();
+            newAccount.setUserEmail(userEmail);
+            newAccount.setAmount(BigDecimal.ZERO);
+            paymentRepository.save(newAccount);
         }
 
-        book.get().setCopiesAvailable(book.get().getCopiesAvailable() - 1);
+        // @Version on Book makes this fail with an optimistic-locking error if another
+        // transaction took the same copy first, instead of overselling.
+        book.setCopiesAvailable(book.getCopiesAvailable() - 1);
+        bookRepository.saveAndFlush(book);
 
-        bookRepository.save(book.get());
-
-        Checkout checkout = new Checkout(
-                userEmail,
-                LocalDate.now().toString(),
-                LocalDate.now().plusDays(7).toString(),
-                book.get().getId());
-
-        checkoutRepository.save(checkout);
-
-        return book.get();
+        checkoutRepository.save(new Checkout(userEmail, today, today.plusDays(LOAN_DAYS), book.getId()));
+        return book;
     }
 
-    public Boolean checkoutBookByUser(String userEmail, Long bookId) {
-        Checkout validateCheckout = checkoutRepository.findByUserEmailAndBookId(userEmail, bookId);
-        if (validateCheckout != null) {
-            return true;
-        } else {
-            return false;
-        }
+    @Transactional(readOnly = true)
+    public boolean isCheckedOutByUser(String userEmail, Long bookId) {
+        return checkoutRepository.findByUserEmailAndBookId(userEmail, bookId) != null;
     }
 
+    @Transactional(readOnly = true)
     public int currentLoansCount(String userEmail) {
         return checkoutRepository.findBooksByUserEmail(userEmail).size();
     }
 
-    public List<ShelfCurrentLoansResponse> currentLoans(String userEmail) throws Exception {
-
-        List<ShelfCurrentLoansResponse> shelfCurrentLoansResponses = new ArrayList<>();
-
-        List<Checkout> checkoutList = checkoutRepository.findBooksByUserEmail(userEmail);
-
-        List<Long> bookIdList = new ArrayList<>();
-
-        for (Checkout i: checkoutList) {
-            bookIdList.add(i.getBookId());
+    @Transactional(readOnly = true)
+    public List<ShelfCurrentLoansResponse> currentLoans(String userEmail) {
+        List<Checkout> loans = checkoutRepository.findBooksByUserEmail(userEmail);
+        if (loans.isEmpty()) {
+            return List.of();
         }
 
-        List<Book> books = bookRepository.findBooksByBookIds(bookIdList);
+        List<Long> bookIds = loans.stream().map(Checkout::getBookId).toList();
+        Map<Long, Book> booksById = bookRepository.findAllById(bookIds).stream()
+                .collect(Collectors.toMap(Book::getId, Function.identity()));
 
-        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
-
-        for (Book book: books) {
-            Optional<Checkout> checkout = checkoutList.stream().filter(x -> x.getBookId() == book.getId()).findFirst();
-
-            if (checkout.isPresent()) {
-                Date d1 = sdf.parse(checkout.get().getReturnDate());
-                Date d2 = sdf.parse(LocalDate.now().toString());
-
-                TimeUnit time = TimeUnit.DAYS;
-
-                long difference_in_time = time.convert(d1.getTime() - d2.getTime(), TimeUnit.MILLISECONDS);
-
-                shelfCurrentLoansResponses.add(new ShelfCurrentLoansResponse(book, (int) difference_in_time));
+        LocalDate today = LocalDate.now(clock);
+        List<ShelfCurrentLoansResponse> result = new ArrayList<>();
+        for (Checkout loan : loans) {
+            // Map lookup uses equals(); the old code compared Long ids with ==,
+            // which breaks for ids above 127 (Integer cache).
+            Book book = booksById.get(loan.getBookId());
+            if (book != null) {
+                int daysLeft = (int) ChronoUnit.DAYS.between(today, loan.getReturnDate());
+                result.add(new ShelfCurrentLoansResponse(book, daysLeft));
             }
         }
-
-        return shelfCurrentLoansResponses;
+        return result;
     }
 
-    public void returnBook(String userEmail, Long bookId) throws Exception {
+    public void returnBook(String userEmail, Long bookId) {
+        Checkout loan = findLoan(userEmail, bookId);
+        Book book = findBook(bookId);
 
-        Optional<Book> book = bookRepository.findById(bookId);
+        book.setCopiesAvailable(book.getCopiesAvailable() + 1);
+        bookRepository.save(book);
 
-        Checkout validateCheckout = checkoutRepository.findByUserEmailAndBookId(userEmail, bookId);
-
-        if (!book.isPresent() || validateCheckout == null) {
-            throw new Exception("Something went wrong!");
-        }
-
-        book.get().setCopiesAvailable(book.get().getCopiesAvailable() + 1);
-
-        bookRepository.save(book.get());
-
-        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
-
-        Date d1 = sdf.parse(validateCheckout.getReturnDate());
-        Date d2 = sdf.parse(LocalDate.now().toString());
-
-        TimeUnit time = TimeUnit.DAYS;
-
-        double differenceInTime = time.convert(d1.getTime() - d2.getTime(), TimeUnit.MILLISECONDS);
-
-        if (differenceInTime < 0) {
+        LocalDate today = LocalDate.now(clock);
+        long daysLate = ChronoUnit.DAYS.between(loan.getReturnDate(), today);
+        if (daysLate > 0) {
             Payment payment = paymentRepository.findByUserEmail(userEmail);
-
-            payment.setAmount(payment.getAmount() + (differenceInTime * -1));
-
+            if (payment == null) {
+                payment = new Payment();
+                payment.setUserEmail(userEmail);
+                payment.setAmount(BigDecimal.ZERO);
+            }
+            payment.setAmount(payment.getAmount().add(DAILY_LATE_FEE.multiply(BigDecimal.valueOf(daysLate))));
             paymentRepository.save(payment);
-
-
         }
 
-
-        checkoutRepository.deleteById(validateCheckout.getId());
-
-        History history = new History(
-                userEmail,
-                validateCheckout.getCheckoutDate(),
-                LocalDate.now().toString(),
-                book.get().getTitle(),
-                book.get().getAuthor(),
-                book.get().getDescription(),
-                book.get().getImg()
-        );
-
-        historyRepository.save(history);
+        checkoutRepository.delete(loan);
+        historyRepository.save(new History(userEmail, loan.getCheckoutDate(), today, book));
     }
 
-    public void renewLoan(String userEmail, Long bookId) throws Exception {
+    public void renewLoan(String userEmail, Long bookId) {
+        Checkout loan = findLoan(userEmail, bookId);
+        LocalDate today = LocalDate.now(clock);
 
-        Checkout validateCheckout = checkoutRepository.findByUserEmailAndBookId(userEmail, bookId);
-
-        if (validateCheckout == null) {
-            throw new Exception("Book does not exist or not checked out by user");
+        if (loan.getReturnDate().isBefore(today)) {
+            throw new BusinessRuleException("Loan overdue",
+                    "Overdue loans can't be renewed. Please return the book first.");
         }
-
-        SimpleDateFormat sdFormat = new SimpleDateFormat("yyyy-MM-dd");
-
-        Date d1 = sdFormat.parse(validateCheckout.getReturnDate());
-        Date d2 = sdFormat.parse(LocalDate.now().toString());
-
-        if (d1.compareTo(d2) > 0 || d1.compareTo(d2) ==0) {
-            validateCheckout.setReturnDate(LocalDate.now().plusDays(7).toString());
-            checkoutRepository.save(validateCheckout);
-        }
+        loan.setReturnDate(today.plusDays(LOAN_DAYS));
+        checkoutRepository.save(loan);
     }
 
+    private Book findBook(Long bookId) {
+        return bookRepository.findById(bookId)
+                .orElseThrow(() -> new NotFoundException("Book " + bookId + " not found."));
+    }
+
+    private Checkout findLoan(String userEmail, Long bookId) {
+        Checkout loan = checkoutRepository.findByUserEmailAndBookId(userEmail, bookId);
+        if (loan == null) {
+            throw new NotFoundException("You don't have book " + bookId + " checked out.");
+        }
+        return loan;
+    }
 }

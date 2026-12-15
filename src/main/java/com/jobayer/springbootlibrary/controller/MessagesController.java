@@ -1,5 +1,7 @@
 package com.jobayer.springbootlibrary.controller;
 
+import com.jobayer.springbootlibrary.requestmodels.MessageRequest;
+import jakarta.validation.Valid;
 import com.jobayer.springbootlibrary.entity.Message;
 import com.jobayer.springbootlibrary.entity.User;
 import com.jobayer.springbootlibrary.requestmodels.AdminQuestionRequest;
@@ -28,14 +30,14 @@ public class MessagesController {
     }
 
     @PostMapping("/add/message")
-    public void postMessage(@AuthenticationPrincipal User user, @RequestBody Message messageRequest) {
+    public void postMessage(@AuthenticationPrincipal User user, @Valid @RequestBody MessageRequest messageRequest) {
         messagesService.postMessage(messageRequest, user.getEmail());
     }
 
     @PreAuthorize("hasRole('ADMIN')")
     @PutMapping("/admin/message")
     public void putMessage(@AuthenticationPrincipal User admin,
-                           @RequestBody AdminQuestionRequest adminQuestionRequest) throws Exception {
+                           @Valid @RequestBody AdminQuestionRequest adminQuestionRequest) {
         messagesService.putMessage(adminQuestionRequest, admin.getEmail());
     }
 }

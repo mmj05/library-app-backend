@@ -1,5 +1,7 @@
 package com.jobayer.springbootlibrary.controller;
 
+import com.jobayer.springbootlibrary.entity.Book;
+import jakarta.validation.Valid;
 import com.jobayer.springbootlibrary.entity.Message;
 import com.jobayer.springbootlibrary.requestmodels.AddBookRequest;
 import com.jobayer.springbootlibrary.responsemodels.PageResponse;
@@ -22,22 +24,22 @@ public class AdminController {
     }
 
     @PostMapping("/add/book")
-    public void postBook(@RequestBody AddBookRequest addBookRequest) throws Exception {
-        adminService.postBook(addBookRequest);
+    public Book postBook(@Valid @RequestBody AddBookRequest addBookRequest) {
+        return adminService.postBook(addBookRequest);
     }
 
     @PutMapping("/increase/book/quantity")
-    public void increaseBookQuantity(@RequestParam Long bookId) throws Exception {
+    public void increaseBookQuantity(@RequestParam Long bookId) {
         adminService.increaseBookQuantity(bookId);
     }
 
     @PutMapping("/decrease/book/quantity")
-    public void decreaseBookQuantity(@RequestParam Long bookId) throws Exception {
+    public void decreaseBookQuantity(@RequestParam Long bookId) {
         adminService.decreaseBookQuantity(bookId);
     }
 
     @DeleteMapping("/delete/book")
-    public void deleteBook(@RequestParam Long bookId) throws Exception {
+    public void deleteBook(@RequestParam Long bookId) {
         adminService.deleteBook(bookId);
     }
 

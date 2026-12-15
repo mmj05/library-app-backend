@@ -1,83 +1,64 @@
 package com.jobayer.springbootlibrary.service;
 
 import com.jobayer.springbootlibrary.dao.BookRepository;
-import com.jobayer.springbootlibrary.dao.CheckoutRepository;
-import com.jobayer.springbootlibrary.dao.ReviewRepository;
 import com.jobayer.springbootlibrary.entity.Book;
+import com.jobayer.springbootlibrary.exception.BusinessRuleException;
+import com.jobayer.springbootlibrary.exception.NotFoundException;
 import com.jobayer.springbootlibrary.requestmodels.AddBookRequest;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.Optional;
 
 @Service
 @Transactional
 public class AdminService {
 
-    private BookRepository bookRepository;
+    private final BookRepository bookRepository;
 
-    private ReviewRepository reviewRepository;
-
-    private CheckoutRepository checkoutRepository;
-
-    @Autowired
-    public AdminService(BookRepository bookRepository, ReviewRepository reviewRepository, CheckoutRepository checkoutRepository) {
+    public AdminService(BookRepository bookRepository) {
         this.bookRepository = bookRepository;
-        this.reviewRepository = reviewRepository;
-        this.checkoutRepository = checkoutRepository;
     }
 
-    public void increaseBookQuantity(Long bookId) throws Exception {
-
-        Optional<Book> book = bookRepository.findById(bookId);
-
-        if (!book.isPresent()) {
-            throw new Exception("Book not found!");
-        }
-
-        book.get().setCopiesAvailable(book.get().getCopiesAvailable() + 1);
-        book.get().setCopies(book.get().getCopies() + 1);
-
-        bookRepository.save(book.get());
-    }
-
-    public void decreaseBookQuantity(Long bookId) throws Exception {
-
-        Optional<Book> book = bookRepository.findById(bookId);
-
-        if (!book.isPresent() || book.get().getCopiesAvailable() <= 0 || book.get().getCopies() <=0) {
-            throw new Exception("Book not found or quantity locked");
-        }
-
-        book.get().setCopiesAvailable(book.get().getCopiesAvailable() - 1);
-        book.get().setCopies(book.get().getCopies() - 1);
-
-        bookRepository.save(book.get());
-    }
-
-    public void postBook(AddBookRequest addBookRequest) {
-        Book book = new Book();
-        book.setTitle(addBookRequest.getTitle());
-        book.setAuthor(addBookRequest.getAuthor());
-        book.setDescription(addBookRequest.getDescription());
-        book.setCopies(addBookRequest.getCopies());
-        book.setCopiesAvailable(addBookRequest.getCopies());
-        book.setCategory(addBookRequest.getCategory());
-        book.setImg(addBookRequest.getImg());
+    public void increaseBookQuantity(Long bookId) {
+        Book book = findBook(bookId);
+        book.setCopies(book.getCopies() + 1);
+        book.setCopiesAvailable(book.getCopiesAvailable() + 1);
         bookRepository.save(book);
     }
 
-    public void deleteBook(Long bookId) throws Exception {
-
-        Optional<Book> book = bookRepository.findById(bookId);
-
-        if (!book.isPresent()) {
-            throw new Exception("Book not found");
+    public void decreaseBookQuantity(Long bookId) {
+        Book book = findBook(bookId);
+        if (book.getCopiesAvailable() <= 0) {
+            throw new BusinessRuleException("Quantity locked", "Every copy of this book is checked out.");
         }
+        book.setCopies(book.getCopies() - 1);
+        book.setCopiesAvailable(book.getCopiesAvailable() - 1);
+        bookRepository.save(book);
+    }
 
-        bookRepository.delete(book.get());
-        reviewRepository.deleteAllByBookId(bookId);
-        checkoutRepository.deleteAllByBookId(bookId);
+    public Book postBook(AddBookRequest request) {
+        Book book = new Book();
+        book.setTitle(request.getTitle());
+        book.setAuthor(request.getAuthor());
+        book.setDescription(request.getDescription());
+        book.setCopies(request.getCopies());
+        book.setCopiesAvailable(request.getCopies());
+        book.setCategory(request.getCategory());
+        book.setImg(request.getImg());
+        return bookRepository.save(book);
+    }
+
+    public void deleteBook(Long bookId) {
+        Book book = findBook(bookId);
+        if (book.getCopiesAvailable() < book.getCopies()) {
+            throw new BusinessRuleException("Book on loan",
+                    "This book has copies checked out. Wait until they are returned before deleting it.");
+        }
+        // Reviews are removed by ON DELETE CASCADE in the schema.
+        bookRepository.delete(book);
+    }
+
+    private Book findBook(Long bookId) {
+        return bookRepository.findById(bookId)
+                .orElseThrow(() -> new NotFoundException("Book " + bookId + " not found."));
     }
 }

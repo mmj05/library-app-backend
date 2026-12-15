@@ -20,7 +20,7 @@ public class BookController {
     }
 
     @GetMapping("/currentloans")
-    public List<ShelfCurrentLoansResponse> currentLoans(@AuthenticationPrincipal User user) throws Exception {
+    public List<ShelfCurrentLoansResponse> currentLoans(@AuthenticationPrincipal User user) {
         return bookService.currentLoans(user.getEmail());
     }
 
@@ -30,22 +30,22 @@ public class BookController {
     }
 
     @GetMapping("/ischeckedout/byuser")
-    public Boolean checkoutBookByUser(@AuthenticationPrincipal User user, @RequestParam Long bookId) {
-        return bookService.checkoutBookByUser(user.getEmail(), bookId);
+    public boolean isCheckedOutByUser(@AuthenticationPrincipal User user, @RequestParam Long bookId) {
+        return bookService.isCheckedOutByUser(user.getEmail(), bookId);
     }
 
     @PutMapping("/checkout")
-    public Book checkoutBook(@AuthenticationPrincipal User user, @RequestParam Long bookId) throws Exception {
+    public Book checkoutBook(@AuthenticationPrincipal User user, @RequestParam Long bookId) {
         return bookService.checkoutBook(user.getEmail(), bookId);
     }
 
     @PutMapping("/return")
-    public void returnBook(@AuthenticationPrincipal User user, @RequestParam Long bookId) throws Exception {
+    public void returnBook(@AuthenticationPrincipal User user, @RequestParam Long bookId) {
         bookService.returnBook(user.getEmail(), bookId);
     }
 
     @PutMapping("/renew/loan")
-    public void renewLoan(@AuthenticationPrincipal User user, @RequestParam Long bookId) throws Exception {
+    public void renewLoan(@AuthenticationPrincipal User user, @RequestParam Long bookId) {
         bookService.renewLoan(user.getEmail(), bookId);
     }
 }

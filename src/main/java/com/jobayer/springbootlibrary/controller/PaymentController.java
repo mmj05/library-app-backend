@@ -1,10 +1,10 @@
 package com.jobayer.springbootlibrary.controller;
 
+import java.util.Map;
 import com.jobayer.springbootlibrary.entity.User;
 import com.jobayer.springbootlibrary.requestmodels.PaymentInfoRequest;
 import com.jobayer.springbootlibrary.responsemodels.FeesResponse;
 import com.jobayer.springbootlibrary.service.PaymentService;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -25,13 +25,13 @@ public class PaymentController {
     }
 
     @PostMapping("/payment-intent")
-    public ResponseEntity<String> createPaymentIntent(@AuthenticationPrincipal User user,
-                                                      @RequestBody PaymentInfoRequest paymentInfoRequest) throws Exception {
+    public Map<String, String> createPaymentIntent(@AuthenticationPrincipal User user,
+                                                      @RequestBody PaymentInfoRequest paymentInfoRequest) {
         return paymentService.createPaymentIntent(paymentInfoRequest, user.getEmail());
     }
 
     @PutMapping("/payment-complete")
-    public ResponseEntity<String> stripePaymentComplete(@AuthenticationPrincipal User user) throws Exception {
-        return paymentService.stripePayment(user.getEmail());
+    public void paymentComplete(@AuthenticationPrincipal User user) {
+        paymentService.markPaid(user.getEmail());
     }
 }

@@ -20,13 +20,13 @@ public class Message {
     @Column(name = "title")
     private String title;
 
-    @Column(name = "question")
+    @Column(name = "question", columnDefinition = "text")
     private String question;
 
     @Column(name = "admin_email")
     private String adminEmail;
 
-    @Column(name = "response")
+    @Column(name = "response", columnDefinition = "text")
     private String response;
 
     @Column(name = "closed")

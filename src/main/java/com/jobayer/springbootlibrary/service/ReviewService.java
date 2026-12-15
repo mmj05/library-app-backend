@@ -3,52 +3,51 @@ package com.jobayer.springbootlibrary.service;
 import com.jobayer.springbootlibrary.dao.BookRepository;
 import com.jobayer.springbootlibrary.dao.ReviewRepository;
 import com.jobayer.springbootlibrary.entity.Review;
+import com.jobayer.springbootlibrary.exception.BusinessRuleException;
+import com.jobayer.springbootlibrary.exception.NotFoundException;
 import com.jobayer.springbootlibrary.requestmodels.ReviewRequest;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
-import java.sql.Date;
+import java.time.Clock;
 import java.time.LocalDate;
 
 @Service
 @Transactional
 public class ReviewService {
 
-    private BookRepository bookRepository;
+    private final BookRepository bookRepository;
+    private final ReviewRepository reviewRepository;
+    private final Clock clock;
 
-    private ReviewRepository reviewRepository;
-
-    @Autowired
-    public ReviewService(BookRepository bookRepository, ReviewRepository reviewRepository) {
+    public ReviewService(BookRepository bookRepository, ReviewRepository reviewRepository, Clock clock) {
         this.bookRepository = bookRepository;
         this.reviewRepository = reviewRepository;
+        this.clock = clock;
     }
 
-    public void postReview(String userEmail, ReviewRequest reviewRequest) throws Exception {
-        Review validateReview = reviewRepository.findByUserEmailAndBookId(userEmail, reviewRequest.getBookId());
-        if (validateReview != null) {
-            throw new Exception("Review already created");
+    public void postReview(String userEmail, ReviewRequest request) {
+        if (!bookRepository.existsById(request.getBookId())) {
+            throw new NotFoundException("Book " + request.getBookId() + " not found.");
+        }
+        if (reviewRepository.findByUserEmailAndBookId(userEmail, request.getBookId()) != null) {
+            throw new BusinessRuleException("Review exists", "You have already reviewed this book.");
         }
 
         Review review = new Review();
-
-        review.setBookId(reviewRequest.getBookId());
-        review.setRating(reviewRequest.getRating());
+        review.setBookId(request.getBookId());
+        review.setRating(request.getRating());
         review.setUserEmail(userEmail);
-
-        if (reviewRequest.getReviewDescription().isPresent()) {
-            review.setReviewDescription(reviewRequest.getReviewDescription().map(
-                    Object::toString
-            ).orElse(null));
+        if (StringUtils.hasText(request.getReviewDescription())) {
+            review.setReviewDescription(request.getReviewDescription().trim());
         }
-        review.setDate(Date.valueOf(LocalDate.now()));
+        review.setDate(LocalDate.now(clock));
         reviewRepository.save(review);
     }
 
-    public Boolean userReviewListed(String userEmail, Long bookId) {
-        Review validateReview = reviewRepository.findByUserEmailAndBookId(userEmail, bookId);
-
-        return validateReview != null;
+    @Transactional(readOnly = true)
+    public boolean userReviewListed(String userEmail, Long bookId) {
+        return reviewRepository.findByUserEmailAndBookId(userEmail, bookId) != null;
     }
 }

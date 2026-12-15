@@ -1,5 +1,6 @@
 package com.jobayer.springbootlibrary.controller;
 
+import jakarta.validation.Valid;
 import com.jobayer.springbootlibrary.entity.User;
 import com.jobayer.springbootlibrary.requestmodels.ReviewRequest;
 import com.jobayer.springbootlibrary.service.ReviewService;
@@ -17,12 +18,12 @@ public class ReviewController {
     }
 
     @GetMapping("/user/book")
-    public Boolean reviewBookByUser(@AuthenticationPrincipal User user, @RequestParam Long bookId) {
+    public boolean reviewBookByUser(@AuthenticationPrincipal User user, @RequestParam Long bookId) {
         return reviewService.userReviewListed(user.getEmail(), bookId);
     }
 
     @PostMapping
-    public void postReview(@AuthenticationPrincipal User user, @RequestBody ReviewRequest reviewRequest) throws Exception {
+    public void postReview(@AuthenticationPrincipal User user, @Valid @RequestBody ReviewRequest reviewRequest) {
         reviewService.postReview(user.getEmail(), reviewRequest);
     }
 }
