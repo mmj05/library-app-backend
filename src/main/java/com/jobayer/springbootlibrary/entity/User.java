@@ -2,6 +2,8 @@ package com.jobayer.springbootlibrary.entity;
 
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.AllArgsConstructor;
 
 import jakarta.persistence.*;
@@ -28,6 +30,8 @@ public class User implements UserDetails {
     @Column(name = "email", unique = true, nullable = false)
     private String email;
 
+    @JsonIgnore
+    @ToString.Exclude
     @Column(name = "password", nullable = false)
     private String password;
 

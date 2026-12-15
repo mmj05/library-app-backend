@@ -6,7 +6,6 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -16,91 +15,44 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 
+/**
+ * Authenticates the request when it carries a valid, signature-checked JWT.
+ * Which paths need authentication is decided only in SecurityConfig.
+ */
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
-    @Autowired
-    private UserDetailsServiceImpl userDetailsService;
+    private final UserDetailsServiceImpl userDetailsService;
+    private final JwtUtil jwtUtil;
 
-    @Autowired
-    private JwtUtil jwtUtil;
+    public JwtAuthenticationFilter(UserDetailsServiceImpl userDetailsService, JwtUtil jwtUtil) {
+        this.userDetailsService = userDetailsService;
+        this.jwtUtil = jwtUtil;
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
 
-        String requestPath = request.getRequestURI();
+        String header = request.getHeader("Authorization");
 
-        // Skip JWT processing for public endpoints only
-        if (isPublicEndpoint(requestPath)) {
-            filterChain.doFilter(request, response);
-            return;
-        }
-
-        final String authorizationHeader = request.getHeader("Authorization");
-
-        String username = null;
-        String jwt = null;
-
-        if (authorizationHeader != null && authorizationHeader.startsWith("Bearer ")) {
-            jwt = authorizationHeader.substring(7);
+        if (header != null && header.startsWith("Bearer ")
+                && SecurityContextHolder.getContext().getAuthentication() == null) {
+            String jwt = header.substring(7);
             try {
-                username = jwtUtil.extractUsername(jwt);
-            } catch (Exception e) {
-                logger.warn("JWT token extraction failed: " + e.getMessage());
-            }
-        }
-
-        if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-            try {
-                UserDetails userDetails = this.userDetailsService.loadUserByUsername(username);
-                
+                String username = jwtUtil.extractUsername(jwt); // verifies the signature
+                UserDetails userDetails = userDetailsService.loadUserByUsername(username);
                 if (jwtUtil.validateToken(jwt, userDetails)) {
-                    UsernamePasswordAuthenticationToken authToken = 
-                        new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
+                    UsernamePasswordAuthenticationToken authToken =
+                            new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
                     authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                     SecurityContextHolder.getContext().setAuthentication(authToken);
                 }
             } catch (Exception e) {
-                logger.warn("User authentication failed: " + e.getMessage());
+                logger.debug("Rejected JWT: " + e.getMessage());
             }
         }
 
         filterChain.doFilter(request, response);
     }
-
-    private boolean isPublicEndpoint(String requestPath) {
-        // Auth endpoints (except /api/auth/me which requires authentication)
-        if (requestPath.startsWith("/api/auth/") && !requestPath.equals("/api/auth/me")) {
-            return true;
-        }
-
-        // Public book endpoints (non-secure)
-        if (requestPath.startsWith("/api/books/") && !requestPath.contains("/secure")) {
-            return true;
-        }
-
-        // Public review endpoints (non-secure)
-        if (requestPath.startsWith("/api/reviews/") && !requestPath.contains("/secure")) {
-            return true;
-        }
-
-        // Public message endpoints (non-secure)
-        if (requestPath.startsWith("/api/messages/") && !requestPath.contains("/secure")) {
-            return true;
-        }
-
-        // CHANGE FOR CONSISTENCY WITH SECURITY CONFIG
-        if (requestPath.startsWith("/api/payment/") && !requestPath.contains("/secure")) {
-            return true;
-        }
-
-        // CHANGE FOR CONSISTENCY WITH SECURITY CONFIG
-        if (requestPath.startsWith("/api/histories/") && !requestPath.contains("/secure")) {
-            return true;
-        }
-
-        // All other endpoints require authentication
-        return false;
-    }
-} 
+}

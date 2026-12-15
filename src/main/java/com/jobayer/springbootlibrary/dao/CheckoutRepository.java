@@ -1,5 +1,6 @@
 package com.jobayer.springbootlibrary.dao;
 
+import org.springframework.data.rest.core.annotation.RepositoryRestResource;
 import com.jobayer.springbootlibrary.entity.Checkout;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -8,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 
+@RepositoryRestResource(exported = false)
 public interface CheckoutRepository extends JpaRepository<Checkout, Long> {
 
     Checkout findByUserEmailAndBookId(String userEmail, Long bookId);
