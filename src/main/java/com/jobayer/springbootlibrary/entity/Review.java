@@ -3,7 +3,7 @@ package com.jobayer.springbootlibrary.entity;
 import lombok.Data;
 
 import jakarta.persistence.*;
-import java.util.Date;
+import java.time.LocalDate;
 
 @Entity
 @Table(name = "review")
@@ -19,7 +19,7 @@ public class Review {
     private String userEmail;
 
     @Column(name = "date")
-    private Date date;
+    private LocalDate date;
 
     @Column(name = "rating")
     private double rating;
@@ -27,7 +27,7 @@ public class Review {
     @Column(name = "book_id")
     private Long bookId;
 
-    @Column(name = "review_description")
+    @Column(name = "review_description", columnDefinition = "text")
     private String reviewDescription;
 
 }

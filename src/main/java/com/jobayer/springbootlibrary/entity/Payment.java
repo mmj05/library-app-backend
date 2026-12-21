@@ -1,8 +1,9 @@
 package com.jobayer.springbootlibrary.entity;
 
+import jakarta.persistence.*;
 import lombok.Data;
 
-import jakarta.persistence.*;
+import java.math.BigDecimal;
 
 @Entity
 @Table(name = "payment")
@@ -14,9 +15,10 @@ public class Payment {
     @Column(name = "id")
     private Long id;
 
-    @Column(name = "user_email")
+    @Column(name = "user_email", nullable = false, unique = true)
     private String userEmail;
 
-    @Column(name = "amount")
-    private double amount;
+    /** Money is BigDecimal, never double. */
+    @Column(name = "amount", nullable = false, precision = 10, scale = 2)
+    private BigDecimal amount = BigDecimal.ZERO;
 }

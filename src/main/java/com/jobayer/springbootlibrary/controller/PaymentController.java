@@ -1,41 +1,37 @@
 package com.jobayer.springbootlibrary.controller;
 
+import java.util.Map;
+import com.jobayer.springbootlibrary.entity.User;
 import com.jobayer.springbootlibrary.requestmodels.PaymentInfoRequest;
+import com.jobayer.springbootlibrary.responsemodels.FeesResponse;
 import com.jobayer.springbootlibrary.service.PaymentService;
-import com.jobayer.springbootlibrary.utils.ExtractJWT;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/payment/secure")
 public class PaymentController {
 
-    private PaymentService paymentService;
+    private final PaymentService paymentService;
 
-    @Autowired
     public PaymentController(PaymentService paymentService) {
         this.paymentService = paymentService;
     }
 
-    @PostMapping("/payment-intent")
-    public ResponseEntity<String> createPaymentIntent(@RequestHeader(value = "Authorization") String token,
-                                                      @RequestBody PaymentInfoRequest paymentInfoRequest) throws Exception {
-        String userEmail = ExtractJWT.payloadJWTExtraction(token, "\"sub\"");
-        if (userEmail == null) {
-            throw new Exception("User email is missing");
-        }
+    /** The caller's outstanding fees. Replaces the public /api/payments/search/findByUserEmail. */
+    @GetMapping("/fees")
+    public FeesResponse myFees(@AuthenticationPrincipal User user) {
+        return paymentService.feesFor(user.getEmail());
+    }
 
-        return paymentService.createPaymentIntent(paymentInfoRequest, userEmail);
+    @PostMapping("/payment-intent")
+    public Map<String, String> createPaymentIntent(@AuthenticationPrincipal User user,
+                                                      @RequestBody PaymentInfoRequest paymentInfoRequest) {
+        return paymentService.createPaymentIntent(paymentInfoRequest, user.getEmail());
     }
 
     @PutMapping("/payment-complete")
-    public ResponseEntity<String> stripePaymentComplete(@RequestHeader(value = "Authorization") String token) throws Exception {
-        String userEmail = ExtractJWT.payloadJWTExtraction(token, "\"sub\"");
-        if (userEmail == null) {
-            throw new Exception("User email is missing");
-        }
-
-        return paymentService.stripePayment(userEmail);
+    public void paymentComplete(@AuthenticationPrincipal User user) {
+        paymentService.markPaid(user.getEmail());
     }
 }

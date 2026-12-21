@@ -36,7 +36,6 @@ A comprehensive **Spring Boot REST API** for a digital library management system
 ### Authentication (`/api/auth`)
 - `POST /login` - User login
 - `POST /register` - User registration
-- `POST /register/admin` - Admin registration
 - `GET /me` - Get current user info
 
 ### Books (`/api/books`)

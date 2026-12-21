@@ -1,39 +1,29 @@
 package com.jobayer.springbootlibrary.controller;
 
+import jakarta.validation.Valid;
+import com.jobayer.springbootlibrary.entity.User;
 import com.jobayer.springbootlibrary.requestmodels.ReviewRequest;
 import com.jobayer.springbootlibrary.service.ReviewService;
-import com.jobayer.springbootlibrary.utils.ExtractJWT;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/reviews")
+@RequestMapping("/api/reviews/secure")
 public class ReviewController {
 
-    private ReviewService reviewService;
+    private final ReviewService reviewService;
 
     public ReviewController(ReviewService reviewService) {
         this.reviewService = reviewService;
     }
 
-    @GetMapping("/secure/user/book")
-    public Boolean reviewBookByUser(@RequestHeader(value = "Authorization") String token,
-                                    @RequestParam Long bookId) throws Exception {
-        String userEmail = ExtractJWT.payloadJWTExtraction(token, "\"sub\"");
-
-        if (userEmail == null) {
-            throw new Exception("User email is missing");
-        }
-
-        return reviewService.userReviewListed(userEmail, bookId);
+    @GetMapping("/user/book")
+    public boolean reviewBookByUser(@AuthenticationPrincipal User user, @RequestParam Long bookId) {
+        return reviewService.userReviewListed(user.getEmail(), bookId);
     }
 
-    @PostMapping("/secure")
-    public void postReview(@RequestHeader(value="Authorization") String token,
-                           @RequestBody ReviewRequest reviewRequest) throws Exception {
-        String userEmail = ExtractJWT.payloadJWTExtraction(token, "\"sub\"");
-        if (userEmail == null) {
-            throw new Exception("User email is missing");
-        }
-        reviewService.postReview(userEmail, reviewRequest);
+    @PostMapping
+    public void postReview(@AuthenticationPrincipal User user, @Valid @RequestBody ReviewRequest reviewRequest) {
+        reviewService.postReview(user.getEmail(), reviewRequest);
     }
 }

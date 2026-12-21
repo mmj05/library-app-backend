@@ -13,26 +13,29 @@ public class Book {
     @Column(name = "id")
     private Long id;
 
-    @Column(name = "title")
+    @Column(name = "title", nullable = false)
     private String title;
 
-    @Column(name = "author")
+    @Column(name = "author", nullable = false)
     private String author;
 
-
-    @Column(name = "description")
+    @Column(name = "description", columnDefinition = "text")
     private String description;
 
-    @Column(name = "copies")
+    @Column(name = "copies", nullable = false)
     private int copies;
 
-    @Column(name = "copies_available")
+    @Column(name = "copies_available", nullable = false)
     private int copiesAvailable;
 
-
-    @Column(name = "category")
+    @Column(name = "category", length = 100)
     private String category;
 
-    @Column(name = "img")
+    @Column(name = "img", columnDefinition = "text")
     private String img;
+
+    /** Optimistic locking: two concurrent checkouts of the last copy cannot both succeed. */
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
 }

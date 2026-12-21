@@ -1,46 +1,46 @@
 package com.jobayer.springbootlibrary.config;
 
 import com.jobayer.springbootlibrary.entity.Book;
-import com.jobayer.springbootlibrary.entity.History;
-import com.jobayer.springbootlibrary.entity.Message;
 import com.jobayer.springbootlibrary.entity.Review;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.rest.core.config.RepositoryRestConfiguration;
 import org.springframework.data.rest.webmvc.config.RepositoryRestConfigurer;
 import org.springframework.http.HttpMethod;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 
+import java.util.List;
+
+/**
+ * Only Book and Review are exported by Spring Data REST, and only for reads.
+ * Every other repository is annotated with @RepositoryRestResource(exported = false).
+ */
 @Configuration
 public class MyDataRestConfig implements RepositoryRestConfigurer {
 
-    private String theAllowedOrigins = "http://localhost:3000";
+    private static final HttpMethod[] WRITE_METHODS = {HttpMethod.POST, HttpMethod.PATCH, HttpMethod.DELETE, HttpMethod.PUT};
 
-    @Override
-    public void configureRepositoryRestConfiguration(RepositoryRestConfiguration config,
-                                                     CorsRegistry cors) {
-        HttpMethod[] theUnsupportedActions = {HttpMethod.POST, HttpMethod.PATCH, HttpMethod.DELETE, HttpMethod.PUT};
+    private final List<String> allowedOrigins;
 
-        config.exposeIdsFor(Book.class);
-        config.exposeIdsFor(Review.class);
-        config.exposeIdsFor(Message.class);
-        config.exposeIdsFor(History.class);
-        
-        disableHttpMethods(Book.class, config, theUnsupportedActions);
-        disableHttpMethods(Review.class, config, theUnsupportedActions);
-        disableHttpMethods(Message.class, config, theUnsupportedActions);
-        disableHttpMethods(History.class, config, theUnsupportedActions);
-
-        cors.addMapping(config.getBasePath() +  "/**")
-                .allowedOrigins(theAllowedOrigins);
+    public MyDataRestConfig(@Value("${app.cors.allowed-origins}") List<String> allowedOrigins) {
+        this.allowedOrigins = allowedOrigins;
     }
 
-    private void disableHttpMethods(Class theClass, RepositoryRestConfiguration config, HttpMethod[] theUnsupportedActions) {
-        config.getExposureConfiguration()
-                .forDomainType(theClass)
-                .withItemExposure((metdata, httpMethods) ->
-                        httpMethods.disable(theUnsupportedActions))
-                .withCollectionExposure((metdata, httpMethods) ->
-                        httpMethods.disable(theUnsupportedActions));
+    @Override
+    public void configureRepositoryRestConfiguration(RepositoryRestConfiguration config, CorsRegistry cors) {
+        config.exposeIdsFor(Book.class, Review.class);
 
+        disableWrites(Book.class, config);
+        disableWrites(Review.class, config);
+
+        cors.addMapping(config.getBasePath() + "/**")
+                .allowedOrigins(allowedOrigins.toArray(String[]::new));
+    }
+
+    private void disableWrites(Class<?> domainType, RepositoryRestConfiguration config) {
+        config.getExposureConfiguration()
+                .forDomainType(domainType)
+                .withItemExposure((metadata, httpMethods) -> httpMethods.disable(WRITE_METHODS))
+                .withCollectionExposure((metadata, httpMethods) -> httpMethods.disable(WRITE_METHODS));
     }
 }

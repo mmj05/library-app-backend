@@ -1,10 +1,11 @@
 package com.jobayer.springbootlibrary.config;
 
 import com.jobayer.springbootlibrary.service.UserDetailsServiceImpl;
-import com.jobayer.springbootlibrary.config.JwtAuthenticationFilter;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -16,23 +17,30 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import java.util.Arrays;
+import java.util.List;
 
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
 public class SecurityConfig {
 
-    @Autowired
-    private UserDetailsServiceImpl userDetailsService;
+    private final UserDetailsServiceImpl userDetailsService;
+    private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final List<String> allowedOrigins;
 
-    @Autowired
-    private JwtAuthenticationFilter jwtAuthenticationFilter;
+    public SecurityConfig(UserDetailsServiceImpl userDetailsService,
+                          JwtAuthenticationFilter jwtAuthenticationFilter,
+                          @Value("${app.cors.allowed-origins}") List<String> allowedOrigins) {
+        this.userDetailsService = userDetailsService;
+        this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.allowedOrigins = allowedOrigins;
+    }
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -54,34 +62,31 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
-        http.csrf(csrf -> csrf.disable())
+        http.csrf(csrf -> csrf.disable()) // stateless JWT API, no cookies
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeHttpRequests(authz -> authz
-                        // Public Auth endpoints
-                        .requestMatchers("/api/auth/login", "/api/auth/register", "/api/auth/register/admin").permitAll() // Using constants would be better
+                        .requestMatchers("/error").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register").permitAll()
+                        .requestMatchers("/actuator/health", "/actuator/info").permitAll()
 
-                        // Authenticated endpoints - specific paths first
-                        .requestMatchers("/api/auth/me").authenticated()
-                        .requestMatchers("/api/books/secure/**").authenticated()
-                        .requestMatchers("/api/reviews/secure/**").authenticated()
-                        .requestMatchers("/api/messages/secure/**").authenticated()
-                        .requestMatchers("/api/payment/secure/**").authenticated() // Consistent with filter now
-                        .requestMatchers("/api/histories/secure/**").authenticated() // Consistent with filter now
-
-                        // Admin specific endpoints
+                        // Admin-only: also enforced with @PreAuthorize on the controllers
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
 
-                        // General public endpoints - consider if truly needed if filter handles it
-                        // These would act as fallback/explicit documentation
-                        .requestMatchers("/api/books/**").permitAll()
-                        .requestMatchers("/api/reviews/**").permitAll()
-                        .requestMatchers("/api/messages/**").permitAll()
-                        .requestMatchers("/api/payment/**").permitAll()
-                        .requestMatchers("/api/histories/**").permitAll()
+                        // Anything user-specific requires a valid JWT
+                        .requestMatchers("/api/auth/me").authenticated()
+                        .requestMatchers(
+                                "/api/books/secure/**",
+                                "/api/reviews/secure/**",
+                                "/api/messages/secure/**",
+                                "/api/payment/secure/**",
+                                "/api/histories/secure/**").authenticated()
 
-                        // Any other request must be authenticated by default
+                        // Public catalog: read-only books and reviews (Spring Data REST)
+                        .requestMatchers(HttpMethod.GET, "/api/books", "/api/books/**", "/api/reviews", "/api/reviews/**").permitAll()
+
                         .anyRequest().authenticated()
                 )
+                .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authenticationProvider(authenticationProvider())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
@@ -92,17 +97,12 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(Arrays.asList(
-            "https://love-to-read.onrender.com",
-            "http://localhost:3000", // For local development
-            "http://localhost:3001"  // Alternative local development port
-        ));
-        configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(Arrays.asList("*"));
-        configuration.setAllowCredentials(true);
-        
+        configuration.setAllowedOrigins(allowedOrigins);
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;
     }
-} 
+}

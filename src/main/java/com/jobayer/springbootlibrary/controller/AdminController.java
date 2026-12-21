@@ -1,62 +1,65 @@
 package com.jobayer.springbootlibrary.controller;
 
+import com.jobayer.springbootlibrary.entity.Book;
+import jakarta.validation.Valid;
+import com.jobayer.springbootlibrary.entity.Message;
 import com.jobayer.springbootlibrary.requestmodels.AddBookRequest;
+import com.jobayer.springbootlibrary.responsemodels.PageResponse;
+import com.jobayer.springbootlibrary.responsemodels.UnreadCountResponse;
 import com.jobayer.springbootlibrary.service.AdminService;
-import com.jobayer.springbootlibrary.utils.ExtractJWT;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.jobayer.springbootlibrary.service.MessagesService;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("api/admin")
+@RequestMapping("/api/admin/secure")
+@PreAuthorize("hasRole('ADMIN')")
 public class AdminController {
 
-    private AdminService adminService;
+    private final AdminService adminService;
+    private final MessagesService messagesService;
 
-    @Autowired
-    public AdminController(AdminService adminService) {
+    public AdminController(AdminService adminService, MessagesService messagesService) {
         this.adminService = adminService;
+        this.messagesService = messagesService;
     }
 
-    @PostMapping("/secure/add/book")
-    public void postBook(@RequestHeader(value = "Authorization") String token,
-                         @RequestBody AddBookRequest addBookRequest) throws Exception {
-        String admin = ExtractJWT.payloadJWTExtraction(token, "\"userType\"");
-        if (admin == null || !admin.equals("admin")) {
-            throw new Exception("Administration page only");
-        }
-        adminService.postBook(addBookRequest);
+    @PostMapping("/add/book")
+    public Book postBook(@Valid @RequestBody AddBookRequest addBookRequest) {
+        return adminService.postBook(addBookRequest);
     }
 
-    @PutMapping("/secure/increase/book/quantity")
-    public void increaseBookQuantity(@RequestHeader(value = "Authorization") String token,
-                                     @RequestParam Long bookId) throws Exception {
-        String admin = ExtractJWT.payloadJWTExtraction(token, "\"userType\"");
-        if (admin == null || !admin.equals("admin")) {
-            throw new Exception("Administration page only");
-        }
-
+    @PutMapping("/increase/book/quantity")
+    public void increaseBookQuantity(@RequestParam Long bookId) {
         adminService.increaseBookQuantity(bookId);
     }
 
-    @PutMapping("/secure/decrease/book/quantity")
-    public void decreaseBookQuantity(@RequestHeader(value = "Authorization") String token,
-                                     @RequestParam Long bookId) throws Exception {
-        String admin = ExtractJWT.payloadJWTExtraction(token, "\"userType\"");
-        if (admin == null || !admin.equals("admin")) {
-            throw new Exception("Administration page only");
-        }
-
+    @PutMapping("/decrease/book/quantity")
+    public void decreaseBookQuantity(@RequestParam Long bookId) {
         adminService.decreaseBookQuantity(bookId);
     }
 
-    @DeleteMapping("/secure/delete/book")
-    public void deleteBook (@RequestHeader(value = "Authorization") String token,
-                            @RequestParam Long bookId) throws Exception {
-        String admin = ExtractJWT.payloadJWTExtraction(token, "\"userType\"");
-        if (admin == null || !admin.equals("admin")) {
-            throw new Exception("Administration page only");
-        }
-
+    @DeleteMapping("/delete/book")
+    public void deleteBook(@RequestParam Long bookId) {
         adminService.deleteBook(bookId);
+    }
+
+    /** How many user questions no admin has looked at yet. */
+    @GetMapping("/messages/unread-count")
+    public UnreadCountResponse unreadCount() {
+        return new UnreadCountResponse(messagesService.unreadCountForAdmin());
+    }
+
+    /** Marks every user question as seen by the admin team. */
+    @PutMapping("/messages/mark-read")
+    public void markRead() {
+        messagesService.markAllReadForAdmin();
+    }
+
+    /** Open (unanswered) user questions. Replaces the public /api/messages/search/findByClosed. */
+    @GetMapping("/messages/open")
+    public PageResponse<Message> openMessages(@RequestParam(defaultValue = "0") int page,
+                                              @RequestParam(defaultValue = "5") int size) {
+        return messagesService.openMessages(page, size);
     }
 }
