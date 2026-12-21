@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 @RepositoryRestResource(exported = false)
 public interface MessageRepository extends JpaRepository<Message, Long> {
@@ -20,10 +21,12 @@ public interface MessageRepository extends JpaRepository<Message, Long> {
 
     long countByAdminReadFalse();
 
+    @Transactional
     @Modifying(clearAutomatically = true)
     @Query("update Message m set m.userRead = true where m.userEmail = :userEmail and m.userRead = false")
     int markAllReadForUser(@Param("userEmail") String userEmail);
 
+    @Transactional
     @Modifying(clearAutomatically = true)
     @Query("update Message m set m.adminRead = true where m.adminRead = false")
     int markAllReadForAdmin();
