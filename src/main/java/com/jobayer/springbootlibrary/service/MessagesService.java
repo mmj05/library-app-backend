@@ -36,6 +36,8 @@ public class MessagesService {
     public void postMessage(MessageRequest request, String userEmail) {
         Message message = new Message(request.title(), request.question());
         message.setUserEmail(userEmail);
+        message.setAdminRead(false); // admins have not seen it yet
+        message.setUserRead(true);   // the author obviously has
         messageRepository.save(message);
     }
 
@@ -45,7 +47,27 @@ public class MessagesService {
         message.setAdminEmail(adminEmail);
         message.setResponse(request.getResponse());
         message.setClosed(true);
+        message.setAdminRead(true);  // the responding admin has seen it
+        message.setUserRead(false);  // the user has not seen the response yet
         messageRepository.save(message);
+    }
+
+    @Transactional(readOnly = true)
+    public long unreadCountForUser(String userEmail) {
+        return messageRepository.countByUserEmailAndUserReadFalse(userEmail);
+    }
+
+    @Transactional(readOnly = true)
+    public long unreadCountForAdmin() {
+        return messageRepository.countByAdminReadFalse();
+    }
+
+    public void markAllReadForUser(String userEmail) {
+        messageRepository.markAllReadForUser(userEmail);
+    }
+
+    public void markAllReadForAdmin() {
+        messageRepository.markAllReadForAdmin();
     }
 
     private static PageRequest pageOf(int page, int size) {

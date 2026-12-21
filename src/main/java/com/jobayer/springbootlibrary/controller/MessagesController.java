@@ -6,6 +6,7 @@ import com.jobayer.springbootlibrary.entity.Message;
 import com.jobayer.springbootlibrary.entity.User;
 import com.jobayer.springbootlibrary.requestmodels.AdminQuestionRequest;
 import com.jobayer.springbootlibrary.responsemodels.PageResponse;
+import com.jobayer.springbootlibrary.responsemodels.UnreadCountResponse;
 import com.jobayer.springbootlibrary.service.MessagesService;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -27,6 +28,18 @@ public class MessagesController {
                                             @RequestParam(defaultValue = "0") int page,
                                             @RequestParam(defaultValue = "5") int size) {
         return messagesService.messagesForUser(user.getEmail(), page, size);
+    }
+
+    /** How many admin responses the caller has not seen yet. */
+    @GetMapping("/unread-count")
+    public UnreadCountResponse unreadCount(@AuthenticationPrincipal User user) {
+        return new UnreadCountResponse(messagesService.unreadCountForUser(user.getEmail()));
+    }
+
+    /** Marks all of the caller's responses as seen. */
+    @PutMapping("/mark-read")
+    public void markRead(@AuthenticationPrincipal User user) {
+        messagesService.markAllReadForUser(user.getEmail());
     }
 
     @PostMapping("/add/message")

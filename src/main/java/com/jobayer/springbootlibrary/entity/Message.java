@@ -32,6 +32,14 @@ public class Message {
     @Column(name = "closed")
     private boolean closed;
 
+    /** False until an admin has seen the user's question. */
+    @Column(name = "admin_read", nullable = false)
+    private boolean adminRead = false;
+
+    /** False while an admin response is waiting for the user to see it. */
+    @Column(name = "user_read", nullable = false)
+    private boolean userRead = true;
+
     public Message() {}
 
     public Message(String title, String question) {

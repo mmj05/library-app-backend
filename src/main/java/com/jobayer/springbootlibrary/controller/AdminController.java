@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import com.jobayer.springbootlibrary.entity.Message;
 import com.jobayer.springbootlibrary.requestmodels.AddBookRequest;
 import com.jobayer.springbootlibrary.responsemodels.PageResponse;
+import com.jobayer.springbootlibrary.responsemodels.UnreadCountResponse;
 import com.jobayer.springbootlibrary.service.AdminService;
 import com.jobayer.springbootlibrary.service.MessagesService;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -41,6 +42,18 @@ public class AdminController {
     @DeleteMapping("/delete/book")
     public void deleteBook(@RequestParam Long bookId) {
         adminService.deleteBook(bookId);
+    }
+
+    /** How many user questions no admin has looked at yet. */
+    @GetMapping("/messages/unread-count")
+    public UnreadCountResponse unreadCount() {
+        return new UnreadCountResponse(messagesService.unreadCountForAdmin());
+    }
+
+    /** Marks every user question as seen by the admin team. */
+    @PutMapping("/messages/mark-read")
+    public void markRead() {
+        messagesService.markAllReadForAdmin();
     }
 
     /** Open (unanswered) user questions. Replaces the public /api/messages/search/findByClosed. */
